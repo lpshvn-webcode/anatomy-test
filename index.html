@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#eceff3" media="(prefers-color-scheme:light)">
 <meta name="theme-color" content="#12171d" media="(prefers-color-scheme:dark)">
+<link rel="icon" href="data:,">
 <title>Анатомия: тренажёр к экзамену</title>
 <style>
 :root{--bg:#eceff3;--card:#fff;--ink:#17212b;--mute:#5b6875;--line:#d9dfe6;--btn:#17212b;--btn-ink:#fff;
@@ -35,6 +36,15 @@ button:focus-visible{outline:3px solid var(--s1);outline-offset:2px}
 .cnt{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .cnt button{background:var(--card);border-radius:14px;min-height:50px;font-weight:600}
 .cnt [aria-pressed=true]{background:var(--btn);color:var(--btn-ink)}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mode{display:flex;flex-direction:column;text-align:left;background:var(--card);border:2px solid transparent;border-radius:20px;padding:14px;transition:border-color .2s}
+.mode[aria-pressed=true]{border-color:var(--btn)}
+.mode b{margin-top:12px}.mode small{color:var(--mute);font-size:14px;line-height:1.35;margin-top:2px}
+.demo{display:grid;gap:6px;width:100%;background:var(--bg);border-radius:12px;padding:10px}
+.demo i{display:flex;align-items:center;justify-content:flex-end;height:20px;border-radius:7px;background:var(--card);padding:0 7px;font:700 12px/1 sans-serif}
+.demo .ok{background:var(--ok-bg);color:var(--ok);box-shadow:inset 0 0 0 1.5px var(--ok)}
+.demo .no{background:var(--no-bg);color:var(--no);box-shadow:inset 0 0 0 1.5px var(--no)}
+.demo .sel{box-shadow:inset 0 0 0 1.5px var(--ink)}
 .main,.second{width:100%;min-height:56px;border-radius:16px;font-weight:650;padding:10px 16px}
 .main{background:var(--btn);color:var(--btn-ink)}
 .second{background:var(--card);margin-top:10px}
@@ -50,6 +60,7 @@ button:focus-visible{outline:3px solid var(--s1);outline-offset:2px}
 .opts{margin-top:18px;display:grid;gap:8px}
 .opt{display:flex;gap:12px;align-items:center;justify-content:space-between;width:100%;text-align:left;background:var(--card);border:2px solid transparent;border-radius:16px;padding:13px 16px;min-height:54px;overflow-wrap:anywhere;scroll-margin:12px 0 calc(100px + env(safe-area-inset-bottom))}
 .opt:disabled{cursor:default;color:var(--ink)}
+.opt.sel{border-color:var(--ink);font-weight:600}
 .opt.ok{background:var(--ok-bg);border-color:var(--ok);font-weight:600}
 .opt.no{background:var(--no-bg);border-color:var(--no)}
 .opt em{font-style:normal;font-weight:700;flex:none}
@@ -60,7 +71,7 @@ button:focus-visible{outline:3px solid var(--s1);outline-offset:2px}
 .row+.row{border-top:1px solid var(--line)}
 .err{margin-bottom:10px}.err p{margin-top:8px;font-size:16px}.err img{max-height:200px}
 .g{color:var(--ok);font-weight:600}.r{color:var(--no)}
-@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+@media(prefers-reduced-motion:reduce){.bar i,.mode{transition:none}}
 </style>
 </head>
 <body>
@@ -72,8 +83,9 @@ const byId = Object.fromEntries(questions.map(q => [q.id, q]))
 const KEY = 'anatomy-test-v1'
 const app = document.getElementById('app')
 
+// late: показывать ответы только в конце теста
 // done: id → true (последний ответ верный) / false (ошибка); test — незаконченный тест
-let st = { done: {}, history: [], secs: [0, 1, 2], count: 25, test: null }
+let st = { done: {}, history: [], secs: [0, 1, 2], count: 25, late: false, test: null }
 try { st = { ...st, ...JSON.parse(localStorage.getItem(KEY)) } } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)) } catch {} }
 
@@ -90,7 +102,7 @@ const show = html => { app.innerHTML = html; scrollTo(0, 0) }
 const on = (sel, fn) => app.querySelectorAll(sel).forEach(el => el.onclick = () => fn(el))
 
 function start(list) {
-  st.test = { items: shuffle(list).map(q => ({ id: q.id, order: shuffle(q.o.map((_, i) => i)), pick: null })), pos: 0 }
+  st.test = { late: st.late, items: shuffle(list).map(q => ({ id: q.id, order: shuffle(q.o.map((_, i) => i)), pick: null })), pos: 0 }
   save(); question()
 }
 
@@ -119,10 +131,16 @@ function home() {
   <p class="sub" style="font-size:15px">Справа: сколько вопросов отвечено верно</p>
   <h3>Сколько вопросов</h3>
   <div class="cnt">${[10, 25, 50, 0].map(c => `<button data-c="${c}" aria-pressed="${st.count === c}">${c || 'Все'}</button>`).join('')}</div>
+  <h3>Когда показывать ответы</h3>
+  <div class="modes">
+    <button class="mode" data-late="" aria-pressed="${!st.late}"><span class="demo" aria-hidden="true"><i class="no">✕</i><i class="ok">✓</i><i></i></span><b>Сразу</b><small>Верный ответ виден после каждого вопроса</small></button>
+    <button class="mode" data-late="1" aria-pressed="${st.late}"><span class="demo" aria-hidden="true"><i></i><i class="sel"></i><i></i></span><b>В конце</b><small>Как на экзамене: разбор после всего теста</small></button>
+  </div>
   <div class="foot"><div><button class="main" id="go" ${n ? '' : 'disabled'}>${n ? `Начать тест: ${n} ${plural(n, 'вопрос', 'вопроса', 'вопросов')}` : 'Выбери хотя бы один раздел'}</button></div></div>`)
   const redraw = () => { const y = scrollY; save(); home(); scrollTo(0, y) }
   on('[data-s]', el => { const i = +el.dataset.s; st.secs = st.secs.includes(i) ? st.secs.filter(x => x !== i) : [...st.secs, i]; redraw() })
   on('[data-c]', el => { st.count = +el.dataset.c; redraw() })
+  on('[data-late]', el => { st.late = !!el.dataset.late; redraw() })
   on('#go', startNew)
   on('#fix', () => start(mistakes()))
   on('#resume', question)
@@ -134,17 +152,18 @@ function question() {
   <p class="tag" style="--c:var(--s${q.s})">${sections[q.s]}</p><h2>${esc(q.q)}</h2>
   ${q.img ? `<img class="pic" src="${q.img}" alt="Рисунок к вопросу">` : ''}
   <div class="opts">${it.order.map(i => {
-    const c = !answered ? '' : i === q.a || (i === it.pick && right(q, i)) ? 'ok' : i === it.pick ? 'no' : ''
-    return `<button class="opt ${c}" data-i="${i}" ${answered ? 'disabled' : ''}><span>${esc(q.o[i])}</span>${c ? `<em>${c === 'ok' ? '✓' : '✕'}</em>` : ''}</button>`
+    const c = !answered ? '' : t.late ? (i === it.pick ? 'sel' : '') : i === q.a || (i === it.pick && right(q, i)) ? 'ok' : i === it.pick ? 'no' : ''
+    return `<button class="opt ${c}" data-i="${i}" ${t.late ? `aria-pressed="${i === it.pick}"` : ''} ${answered && !t.late ? 'disabled' : ''}><span>${esc(q.o[i])}</span>${c && !t.late ? `<em>${c === 'ok' ? '✓' : '✕'}</em>` : ''}</button>`
   }).join('')}</div>
-  ${answered && q.note ? `<p class="note">${esc(q.note)}</p>` : ''}
+  ${answered && !t.late && q.note ? `<p class="note">${esc(q.note)}</p>` : ''}
   ${answered ? `<div class="foot"><div><button class="main" id="next">${last ? 'Посмотреть результат' : 'Дальше'}</button></div></div>` : ''}`)
   on('#home', home)
   on('.opt', el => {
     const y = scrollY
-    it.pick = +el.dataset.i; st.done[q.id] = right(q, it.pick)
+    it.pick = +el.dataset.i
+    if (!t.late) st.done[q.id] = right(q, it.pick)
     save(); question(); scrollTo(0, y)
-    app.querySelector('.opt.ok').scrollIntoView({ block: 'nearest' }) // верный ответ не прячется под кнопкой
+    app.querySelector(t.late ? '.opt.sel' : '.opt.ok').scrollIntoView({ block: 'nearest' }) // верный ответ не прячется под кнопкой
   })
   on('#next', () => { if (last) return result(); t.pos++; save(); question() })
 }
@@ -152,6 +171,9 @@ function question() {
 function result() {
   const items = st.test.items.map(it => ({ ...it, q: byId[it.id] }))
   const good = items.filter(it => right(it.q, it.pick)), bad = items.filter(it => !right(it.q, it.pick))
+  // в режиме «в конце» пояснения к спорным вопросам по ходу не показывались
+  const moot = st.test.late ? good.filter(it => it.q.note) : []
+  for (const it of items) st.done[it.id] = right(it.q, it.pick)
   const pct = Math.round(good.length / items.length * 100)
   st.history = [...st.history, pct].slice(-20); st.test = null; save()
   show(`<p class="big">${pct}%</p><p class="sub">Верно ${good.length} из ${items.length}</p>
@@ -159,7 +181,8 @@ function result() {
     const all = items.filter(it => it.q.s === i)
     return all.length ? `<div class="row"><span>${s}</span><b>${all.filter(it => right(it.q, it.pick)).length} / ${all.length}</b></div>` : ''
   }).join('')}</div>
-  ${bad.length ? `<h3>Ошибки</h3>${bad.map(({ q, pick }) => `<div class="card err"><b>${esc(q.q)}</b>${q.img ? `<img class="pic" src="${q.img}" alt="Рисунок к вопросу">` : ''}<p class="r">Твой ответ: ${esc(q.o[pick])}</p><p class="g">Верно: ${esc(q.o[q.a])}</p></div>`).join('')}` : ''}
+  ${bad.length ? `<h3>Ошибки</h3>${bad.map(({ q, pick }) => `<div class="card err"><b>${esc(q.q)}</b>${q.img ? `<img class="pic" src="${q.img}" alt="Рисунок к вопросу">` : ''}<p class="r">Твой ответ: ${esc(q.o[pick])}</p><p class="g">Верно: ${esc(q.o[q.a])}</p>${q.note ? `<p class="note">${esc(q.note)}</p>` : ''}</div>`).join('')}` : ''}
+  ${moot.length ? `<h3>Спорные вопросы</h3>${moot.map(({ q }) => `<div class="card err"><b>${esc(q.q)}</b><p class="note">${esc(q.note)}</p></div>`).join('')}` : ''}
   <button class="second" id="home">На главную</button>
   <div class="foot"><div><button class="main" id="again">${bad.length ? `Повторить эти ошибки (${bad.length})` : 'Новый тест'}</button></div></div>`)
   on('#home', home)
